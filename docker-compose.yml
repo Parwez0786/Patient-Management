@@ -1,8 +1,7 @@
-# App→DB in Compose uses hostname patient-service-db. IntelliJ Dockerfile run uses
-# host.docker.internal:5000 (see .idea workspace) so the app reaches Postgres via the published port.
 # Usage:
-#   docker compose up -d patient-service-db   # start DB; then run app from IntelliJ Docker
-#   docker compose up --build                   # full stack
+#   docker compose up -d patient-service-db          # DB only (run apps from IDE/Maven)
+#   docker compose up --build                        # full stack: DB + billing + patient
+#   docker compose up --build billing-service        # billing only
 networks:
   internal:
     name: internal
@@ -27,6 +26,17 @@ services:
       timeout: 5s
       retries: 5
 
+  billing-service:
+    build:
+      context: ./billing-service
+      dockerfile: Dockerfile
+    container_name: billing-service
+    networks:
+      - internal
+    ports:
+      - "4002:4002"
+      - "9001:9001"
+
   patient-service:
     build:
       context: ./patient-service
@@ -44,9 +54,13 @@ services:
       SPRING_SQL_INIT_MODE: always
       # Idempotent seed; avoids duplicate key when data.sql would re-run on a persistent volume
       SPRING_SQL_INIT_DATA_LOCATIONS: classpath:data-postgresql.sql
+      BILLING_SERVICE_ADDRESS: billing-service
+      BILLING_SERVICE_GRPC_PORT: "9001"
     depends_on:
       patient-service-db:
         condition: service_healthy
+      billing-service:
+        condition: service_started
 
 volumes:
   patient_pgdata:
